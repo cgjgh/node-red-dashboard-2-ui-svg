@@ -1,0 +1,79 @@
+<script type="text/html" data-help-name="ui-svg">
+    <p>
+        A general-purpose, two-way interactive <b>SVG &amp; Floorplan</b> widget for Node-RED Dashboard 2.0.
+        Drop in any SVG from Inkscape, Figma, Draw.io, or a starter template, bind element IDs or CSS selectors
+        to incoming messages, pan &amp; zoom smoothly, show hover tooltips, and emit rich click/hover/long-press
+        events back into Node-RED.
+    </p>
+
+    <h3>Editor Tabs</h3>
+    <ul>
+        <li><b>General</b>: Layout, label, aspect fit, background/grid, pan &amp; zoom controls, interaction, sanitization, and optional state persistence across restarts.</li>
+        <li><b>SVG Source</b>: Upload <code>.svg</code> files, load starter templates, format XML, inspect discovered element IDs in a live preview, and click shapes to quickly add bindings, events, or tooltips.</li>
+        <li><b>Bindings</b>: Declaratively map message paths (dot/bracket notation + MQTT topic wildcards) to fill, stroke, text, HTML, visibility, opacity, class, attributes, style, rotation, translation, scale, fill-level, tooltips, and animations.</li>
+        <li><b>Events</b>: Attach <code>click</code>, <code>dblclick</code>, <code>longpress</code>, <code>contextmenu</code>, <code>hover</code>, <code>mouseenter</code>, <code>mouseleave</code>, <code>mousedown</code>, <code>mouseup</code>, touch, or <code>change</code> listeners to SVG selectors.</li>
+        <li><b>Tooltips</b>: Configure floating viewport-clamped HTML tooltips on hover or click, or automatically upgrade native SVG <code>&lt;title&gt;</code> tags.</li>
+        <li><b>CSS</b>: Add widget-scoped custom CSS rules and use built-in animation classes (<code>ui-svg-anim-pulse</code>, <code>ui-svg-anim-blink</code>, <code>ui-svg-anim-spin</code>, <code>ui-svg-anim-spin-reverse</code>, <code>ui-svg-anim-flow</code>, <code>ui-svg-anim-flow-reverse</code>, <code>ui-svg-anim-glow</code>, <code>ui-svg-anim-shake</code>).</li>
+    </ul>
+
+    <h3>Inline <code>data-bind-*</code> Attributes</h3>
+    <p>Elements in your SVG can declare bindings directly:</p>
+    <pre>&lt;text id="temp_living" data-bind-text="payload.temp" data-bind-format="{{value|fixed:1}} °C"&gt;--&lt;/text&gt;
+&lt;circle id="lamp" data-bind-fill="payload.color" data-bind-topic="home/living/lamp"/&gt;</pre>
+    <p>Also supports Dashboard 1 style <code>data-bind-attributes="fill,r"</code> paired with <code>data-bind-values="payload.color,payload.radius"</code>.</p>
+
+    <h3>Input Message Formats</h3>
+    <h4>1. Command Object or Array</h4>
+    <pre>{ "payload": { "command": "set_style_attribute", "selector": "#light_living", "attribute": "fill", "value": "#facc15" } }</pre>
+    <p>Supported commands:</p>
+    <ul>
+        <li><b>SVG Lifecycle</b>: <code>set_svg</code>, <code>update_svg</code> (preserves live patches &amp; dynamic elements), <code>reset_svg</code>, <code>clear_state</code>, <code>get_svg</code>, <code>get_state</code>, <code>get_delta</code>.</li>
+        <li><b>Attributes &amp; Styles</b>: <code>set_attribute</code>, <code>remove_attribute</code>, <code>replace_attribute</code>, <code>get_attribute</code>, <code>set_style</code>, <code>set_style_attribute</code>, <code>remove_style_attribute</code>.</li>
+        <li><b>Text &amp; HTML</b>: <code>set_text</code>, <code>set_html</code>, <code>get_text</code>.</li>
+        <li><b>Classes &amp; Visibility</b>: <code>add_class</code>, <code>remove_class</code>, <code>toggle_class</code>, <code>set_class</code>, <code>set_visibility</code>, <code>show</code>, <code>hide</code>.</li>
+        <li><b>Transform &amp; Fill Level</b>: <code>set_transform</code>, <code>set_fill_level</code>.</li>
+        <li><b>Tooltips</b>: <code>set_tooltip</code>, <code>remove_tooltip</code>.</li>
+        <li><b>Dynamic Elements &amp; Events</b>: <code>add_element</code>, <code>remove_element</code>, <code>set_value</code>, <code>add_event</code>, <code>remove_event</code>.</li>
+        <li><b>Animations</b>: <code>start_animation</code>, <code>stop_animation</code>, <code>trigger_animation</code>.</li>
+        <li><b>Viewport</b>: <code>zoom</code>, <code>zoom_in</code>, <code>zoom_out</code>, <code>pan</code>, <code>zoom_to_element</code>, <code>fit</code>, <code>reset_zoom</code>, <code>set_viewbox</code>.</li>
+    </ul>
+
+    <h4>2. Selector-Map Shorthand</h4>
+    <pre>{
+  "payload": {
+    "#light_living": { "fill": "#facc15", "classAdd": "ui-svg-anim-glow", "tooltip": "ON" },
+    "#temp_living": "22.4 °C"
+  }
+}</pre>
+
+    <h4>3. Topic Shorthand</h4>
+    <ul>
+        <li><code>msg.topic = "set_text|#temp_living"</code>, <code>msg.payload = "21.8 °C"</code></li>
+        <li><code>msg.topic = "set_style_attribute|#light_living|fill"</code>, <code>msg.payload = "#22c55e"</code></li>
+        <li><code>msg.topic = "#temp_living"</code>, <code>msg.payload = "21.8 °C"</code></li>
+    </ul>
+
+    <h4>4. Dynamic Properties (<code>msg.ui_update</code>)</h4>
+    <p>Update widget settings at runtime: <code>label</code>, <code>panZoom</code>, <code>showControls</code>, <code>controlsPosition</code>, <code>showCoordinates</code>, <code>clickableCursor</code>, <code>hoverHighlight</code>, <code>backgroundMode</code>, <code>backgroundColor</code>, <code>showGrid</code>, <code>aspectFit</code>, <code>tooltipTheme</code>, <code>autoTitleTooltip</code>, <code>customCss</code>, <code>emitAllClicks</code>, <code>longPressMs</code>, <code>minZoom</code>, <code>maxZoom</code>, <code>wheelZoom</code>, <code>doubleClickZoom</code>, <code>panBounds</code>, <code>sanitize</code>, <code>svg</code>.</p>
+
+    <h3>Output Event Format</h3>
+    <pre>{
+  "topic": "light/living",
+  "payload": "light_living",
+  "elementId": "light_living",
+  "selector": "#light_living",
+  "event": {
+    "type": "click",
+    "svgX": 290,
+    "svgY": 112,
+    "clientX": 410,
+    "clientY": 230,
+    "pageX": 410,
+    "pageY": 230,
+    "screenX": 820,
+    "screenY": 440,
+    "bbox": [386, 254, 434, 206],
+    "label": "Living Room Light (Click to toggle)"
+  }
+}</pre>
+</script>

@@ -1,0 +1,321 @@
+[
+  {
+    "id": "tab_svg_demo",
+    "type": "tab",
+    "label": "UI SVG Demo"
+  },
+  {
+    "id": "ui_base_demo",
+    "type": "ui-base",
+    "name": "Dashboard",
+    "path": "/dashboard",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "navigationStyle": "default",
+    "titleBarStyle": "default"
+  },
+  {
+    "id": "ui_theme_demo",
+    "type": "ui-theme",
+    "name": "Default Theme",
+    "colors": {
+      "surface": "#1e293b",
+      "primary": "#38bdf8",
+      "bgPage": "#0f172a",
+      "groupBg": "#1e293b",
+      "groupOutline": "#334155"
+    }
+  },
+  {
+    "id": "ui_page_home",
+    "type": "ui-page",
+    "name": "Smart Home",
+    "ui": "ui_base_demo",
+    "path": "/smart-home",
+    "icon": "home-analytics",
+    "layout": "grid",
+    "theme": "ui_theme_demo",
+    "order": 1,
+    "className": ""
+  },
+  {
+    "id": "ui_group_home",
+    "type": "ui-group",
+    "name": "Floorplan",
+    "page": "ui_page_home",
+    "width": 12,
+    "height": 1,
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "ui_svg_home",
+    "type": "ui-svg",
+    "z": "tab_svg_demo",
+    "name": "Smart Home Floorplan",
+    "group": "ui_group_home",
+    "order": 1,
+    "width": 12,
+    "height": 8,
+    "label": "Interactive Home Floorplan",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 520\" width=\"800\" height=\"520\">\n    <defs>\n        <filter id=\"soft_shadow\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"120%\">\n            <feDropShadow dx=\"0\" dy=\"2\" stdDeviation=\"3\" flood-color=\"#0f172a\" flood-opacity=\"0.18\"/>\n        </filter>\n        <radialGradient id=\"lamp_glow\" cx=\"50%\" cy=\"50%\" r=\"50%\">\n            <stop offset=\"0%\" stop-color=\"#fde047\" stop-opacity=\"0.55\"/>\n            <stop offset=\"100%\" stop-color=\"#fde047\" stop-opacity=\"0\"/>\n        </radialGradient>\n    </defs>\n\n    <!-- Exterior frame -->\n    <rect x=\"20\" y=\"20\" width=\"760\" height=\"480\" rx=\"14\" fill=\"#1e293b\" stroke=\"#475569\" stroke-width=\"4\"/>\n\n    <!-- Rooms -->\n    <g id=\"rooms\">\n        <rect id=\"room_living\" x=\"36\" y=\"36\" width=\"380\" height=\"270\" rx=\"6\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\">\n            <title>Living Room</title>\n        </rect>\n        <rect id=\"room_kitchen\" x=\"424\" y=\"36\" width=\"340\" height=\"210\" rx=\"6\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\">\n            <title>Kitchen</title>\n        </rect>\n        <rect id=\"room_bedroom\" x=\"36\" y=\"314\" width=\"290\" height=\"170\" rx=\"6\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\">\n            <title>Master Bedroom</title>\n        </rect>\n        <rect id=\"room_office\" x=\"334\" y=\"314\" width=\"220\" height=\"170\" rx=\"6\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\">\n            <title>Home Office</title>\n        </rect>\n        <rect id=\"room_bath\" x=\"562\" y=\"254\" width=\"202\" height=\"230\" rx=\"6\" fill=\"#0f172a\" stroke=\"#334155\" stroke-width=\"2\">\n            <title>Bathroom</title>\n        </rect>\n    </g>\n\n    <!-- Room architectural details -->\n    <g id=\"furniture\" fill=\"none\" stroke=\"#334155\" stroke-width=\"2\">\n        <!-- Living sofa -->\n        <rect x=\"70\" y=\"90\" width=\"160\" height=\"60\" rx=\"8\" fill=\"#1e293b\"/>\n        <rect x=\"70\" y=\"80\" width=\"160\" height=\"16\" rx=\"5\" fill=\"#334155\"/>\n        <!-- Coffee table -->\n        <rect x=\"105\" y=\"175\" width=\"90\" height=\"44\" rx=\"6\" fill=\"#1e293b\"/>\n        <!-- Kitchen island -->\n        <rect x=\"490\" y=\"120\" width=\"190\" height=\"58\" rx=\"8\" fill=\"#1e293b\"/>\n        <!-- Bed -->\n        <rect x=\"64\" y=\"352\" width=\"120\" height=\"106\" rx=\"6\" fill=\"#1e293b\"/>\n        <rect x=\"74\" y=\"362\" width=\"44\" height=\"24\" rx=\"4\" fill=\"#334155\"/>\n        <rect x=\"128\" y=\"362\" width=\"44\" height=\"24\" rx=\"4\" fill=\"#334155\"/>\n        <!-- Office desk -->\n        <rect x=\"364\" y=\"346\" width=\"156\" height=\"44\" rx=\"5\" fill=\"#1e293b\"/>\n    </g>\n\n    <!-- Front Door -->\n    <g id=\"door_front\" transform=\"translate(409, 484)\" style=\"cursor:pointer\">\n        <title>Front Door</title>\n        <rect x=\"0\" y=\"-6\" width=\"66\" height=\"12\" rx=\"3\" fill=\"#22c55e\" stroke=\"#15803d\" stroke-width=\"1.5\"/>\n        <text x=\"33\" y=\"-14\" text-anchor=\"middle\" fill=\"#94a3b8\" font-family=\"system-ui, sans-serif\" font-size=\"11\" font-weight=\"600\">FRONT DOOR</text>\n    </g>\n\n    <!-- Room labels -->\n    <g id=\"labels\" fill=\"#94a3b8\" font-family=\"system-ui, -apple-system, sans-serif\" font-size=\"13\" font-weight=\"600\" letter-spacing=\"0.06em\">\n        <text x=\"56\" y=\"64\">LIVING ROOM</text>\n        <text x=\"444\" y=\"64\">KITCHEN</text>\n        <text x=\"56\" y=\"340\">BEDROOM</text>\n        <text x=\"352\" y=\"340\">OFFICE</text>\n        <text x=\"582\" y=\"282\">BATHROOM</text>\n    </g>\n\n    <!-- Temperature readouts -->\n    <g id=\"temperatures\" font-family=\"system-ui, -apple-system, sans-serif\" font-size=\"22\" font-weight=\"700\" fill=\"#e2e8f0\">\n        <text id=\"temp_living\" x=\"56\" y=\"282\">21.5 °C</text>\n        <text id=\"temp_kitchen\" x=\"444\" y=\"226\">22.0 °C</text>\n        <text id=\"temp_bedroom\" x=\"210\" y=\"452\">19.8 °C</text>\n    </g>\n\n    <!-- Thermostat badge -->\n    <g id=\"thermostat_badge\" filter=\"url(#soft_shadow)\">\n        <rect x=\"612\" y=\"330\" width=\"110\" height=\"84\" rx=\"14\" fill=\"#1e293b\" stroke=\"#38bdf8\" stroke-width=\"2\"/>\n        <text x=\"667\" y=\"355\" text-anchor=\"middle\" fill=\"#94a3b8\" font-family=\"system-ui, sans-serif\" font-size=\"10\" font-weight=\"600\">TARGET</text>\n        <text id=\"thermostat_target\" x=\"667\" y=\"385\" text-anchor=\"middle\" fill=\"#38bdf8\" font-family=\"system-ui, sans-serif\" font-size=\"24\" font-weight=\"700\">21.0°</text>\n        <text id=\"thermostat_mode\" x=\"667\" y=\"403\" text-anchor=\"middle\" fill=\"#cbd5e1\" font-family=\"system-ui, sans-serif\" font-size=\"10\">AUTO</text>\n    </g>\n\n    <!-- Living Room Ceiling Fan -->\n    <g id=\"fan_living\" transform=\"translate(335, 195)\">\n        <title>Living Room Fan</title>\n        <circle cx=\"0\" cy=\"0\" r=\"30\" fill=\"#1e293b\" stroke=\"#475569\" stroke-width=\"1.5\"/>\n        <ellipse cx=\"0\" cy=\"-16\" rx=\"5\" ry=\"12\" fill=\"#64748b\"/>\n        <ellipse cx=\"16\" cy=\"0\" rx=\"12\" ry=\"5\" fill=\"#64748b\"/>\n        <ellipse cx=\"0\" cy=\"16\" rx=\"5\" ry=\"12\" fill=\"#64748b\"/>\n        <ellipse cx=\"-16\" cy=\"0\" rx=\"12\" ry=\"5\" fill=\"#64748b\"/>\n        <circle cx=\"0\" cy=\"0\" r=\"6\" fill=\"#94a3b8\"/>\n    </g>\n\n    <!-- Motion Sensor -->\n    <g id=\"motion_hall\">\n        <title>Hallway Motion Sensor</title>\n        <circle id=\"motion_pulse\" cx=\"408\" cy=\"272\" r=\"14\" fill=\"#38bdf8\" opacity=\"0.25\"/>\n        <circle cx=\"408\" cy=\"272\" r=\"6\" fill=\"#38bdf8\"/>\n    </g>\n\n    <!-- Interactive Lights -->\n    <g id=\"lights\" filter=\"url(#soft_shadow)\">\n        <g id=\"light_living\" style=\"cursor:pointer\">\n            <title>Living Room Light (Click to toggle)</title>\n            <circle cx=\"290\" cy=\"112\" r=\"24\" fill=\"url(#lamp_glow)\"/>\n            <circle cx=\"290\" cy=\"112\" r=\"17\" fill=\"#475569\" stroke=\"#94a3b8\" stroke-width=\"2\"/>\n            <path d=\"M290 101a7 7 0 0 0-4 12.7V117h8v-3.3A7 7 0 0 0 290 101zm-3 18h6v2h-6z\" fill=\"#f8fafc\"/>\n        </g>\n\n        <g id=\"light_kitchen\" style=\"cursor:pointer\">\n            <title>Kitchen Light (Click to toggle)</title>\n            <circle cx=\"695\" cy=\"96\" r=\"17\" fill=\"#475569\" stroke=\"#94a3b8\" stroke-width=\"2\"/>\n            <path d=\"M695 85a7 7 0 0 0-4 12.7V101h8v-3.3A7 7 0 0 0 695 85zm-3 18h6v2h-6z\" fill=\"#f8fafc\"/>\n        </g>\n\n        <g id=\"light_bedroom\" style=\"cursor:pointer\">\n            <title>Bedroom Light (Click to toggle)</title>\n            <circle cx=\"264\" cy=\"378\" r=\"17\" fill=\"#475569\" stroke=\"#94a3b8\" stroke-width=\"2\"/>\n            <path d=\"M264 367a7 7 0 0 0-4 12.7V383h8v-3.3A7 7 0 0 0 264 367zm-3 18h6v2h-6z\" fill=\"#f8fafc\"/>\n        </g>\n\n        <g id=\"light_office\" style=\"cursor:pointer\">\n            <title>Office Light (Click to toggle)</title>\n            <circle cx=\"442\" cy=\"436\" r=\"17\" fill=\"#475569\" stroke=\"#94a3b8\" stroke-width=\"2\"/>\n            <path d=\"M442 425a7 7 0 0 0-4 12.7V441h8v-3.3A7 7 0 0 0 442 425zm-3 18h6v2h-6z\" fill=\"#f8fafc\"/>\n        </g>\n    </g>\n</svg>",
+    "bindings": [
+      {
+        "topic": "home/living/temp",
+        "source": "payload",
+        "selector": "#temp_living",
+        "bindType": "text",
+        "format": "{{value|fixed:1}} °C",
+        "mappingMode": "direct"
+      },
+      {
+        "topic": "home/living/temp",
+        "source": "payload",
+        "selector": "#room_living",
+        "bindType": "stroke",
+        "mappingMode": "thresholds",
+        "thresholds": [
+          {
+            "max": 20,
+            "output": "#38bdf8"
+          },
+          {
+            "max": 24,
+            "output": "#22c55e"
+          },
+          {
+            "max": "",
+            "output": "#f97316"
+          }
+        ],
+        "transitionMs": 400
+      },
+      {
+        "topic": "home/kitchen/temp",
+        "source": "payload",
+        "selector": "#temp_kitchen",
+        "bindType": "text",
+        "format": "{{value|fixed:1}} °C",
+        "mappingMode": "direct"
+      },
+      {
+        "topic": "home/bedroom/temp",
+        "source": "payload",
+        "selector": "#temp_bedroom",
+        "bindType": "text",
+        "format": "{{value|fixed:1}} °C",
+        "mappingMode": "direct"
+      },
+      {
+        "topic": "home/+/light",
+        "source": "payload.color",
+        "selector": "#light_living circle:nth-of-type(2)",
+        "bindType": "fill",
+        "mappingMode": "direct",
+        "transitionMs": 250
+      },
+      {
+        "topic": "home/motion/hall",
+        "source": "payload",
+        "selector": "#motion_pulse",
+        "bindType": "animation",
+        "property": "pulse",
+        "mappingMode": "direct"
+      }
+    ],
+    "events": [
+      {
+        "selector": "#light_living",
+        "event": "click",
+        "topic": "home/living/light/toggle",
+        "payloadType": "id",
+        "payload": ""
+      },
+      {
+        "selector": "#light_living",
+        "event": "longpress",
+        "topic": "home/living/light/dim",
+        "payloadType": "str",
+        "payload": "dim"
+      },
+      {
+        "selector": "#light_kitchen",
+        "event": "click",
+        "topic": "home/kitchen/light/toggle",
+        "payloadType": "id",
+        "payload": ""
+      },
+      {
+        "selector": "#light_bedroom",
+        "event": "click",
+        "topic": "home/bedroom/light/toggle",
+        "payloadType": "id",
+        "payload": ""
+      },
+      {
+        "selector": "#light_office",
+        "event": "click",
+        "topic": "home/office/light/toggle",
+        "payloadType": "id",
+        "payload": ""
+      },
+      {
+        "selector": "#door_front",
+        "event": "click",
+        "topic": "home/door/front",
+        "payloadType": "id",
+        "payload": ""
+      }
+    ],
+    "tooltips": [
+      {
+        "selector": "#light_living",
+        "title": "Living Room Light",
+        "text": "Click to toggle · Long-press to dim",
+        "trigger": "hover"
+      },
+      {
+        "selector": "#fan_living",
+        "title": "Ceiling Fan",
+        "text": "Click to toggle rotation",
+        "trigger": "hover"
+      }
+    ],
+    "panZoom": true,
+    "showControls": true,
+    "controlsPosition": "top-right",
+    "autoTitleTooltip": true,
+    "sanitize": true,
+    "backgroundMode": "custom",
+    "backgroundColor": "#0f172a",
+    "aspectFit": "contain",
+    "x": 520,
+    "y": 180,
+    "wires": [
+      [
+        "fn_toggle_light",
+        "dbg_home"
+      ]
+    ]
+  },
+  {
+    "id": "inj_temp",
+    "type": "inject",
+    "z": "tab_svg_demo",
+    "name": "Living Temp 22.8°C",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload",
+        "vt": "num"
+      }
+    ],
+    "topic": "home/living/temp",
+    "payload": "22.8",
+    "payloadType": "num",
+    "x": 190,
+    "y": 140,
+    "wires": [
+      [
+        "ui_svg_home"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1
+  },
+  {
+    "id": "inj_motion",
+    "type": "inject",
+    "z": "tab_svg_demo",
+    "name": "Motion Alert ON",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      },
+      {
+        "p": "payload",
+        "vt": "bool"
+      }
+    ],
+    "topic": "home/motion/hall",
+    "payload": "true",
+    "payloadType": "bool",
+    "x": 190,
+    "y": 200,
+    "wires": [
+      [
+        "ui_svg_home"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1
+  },
+  {
+    "id": "inj_fan",
+    "type": "inject",
+    "z": "tab_svg_demo",
+    "name": "Spin Fan",
+    "props": [
+      {
+        "p": "payload",
+        "vt": "json"
+      }
+    ],
+    "payload": "{\"command\":\"start_animation\",\"selector\":\"#fan_living\",\"preset\":\"spin\"}",
+    "payloadType": "json",
+    "x": 190,
+    "y": 260,
+    "wires": [
+      [
+        "ui_svg_home"
+      ]
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": ""
+  },
+  {
+    "id": "fn_toggle_light",
+    "type": "function",
+    "z": "tab_svg_demo",
+    "name": "Toggle light & tooltip",
+    "func": "if (!msg.elementId || !msg.elementId.startsWith(\"light_\")) return null;\nconst key = \"state_\" + msg.elementId;\nconst next = !context.get(key);\ncontext.set(key, next);\nreturn {\n    payload: {\n        [\"#\" + msg.elementId + \" circle:last-of-type\"]: { fill: next ? \"#facc15\" : \"#475569\", transitionMs: 220 },\n        [\"#\" + msg.elementId]: { tooltip: { title: msg.elementId, text: next ? \"Status: ON\" : \"Status: OFF\" } }\n    }\n};",
+    "outputs": 1,
+    "x": 520,
+    "y": 280,
+    "wires": [
+      [
+        "ui_svg_home"
+      ]
+    ]
+  },
+  {
+    "id": "dbg_home",
+    "type": "debug",
+    "z": "tab_svg_demo",
+    "name": "SVG Events",
+    "active": true,
+    "tosidebar": true,
+    "complete": "true",
+    "x": 760,
+    "y": 180,
+    "wires": []
+  }
+]

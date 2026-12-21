@@ -1,0 +1,18 @@
+{
+    "ui-svg": {
+        "label": {
+            "name": "Name",
+            "group": "Group",
+            "size": "Size",
+            "label": "Label"
+        },
+        "tabs": {
+            "general": "General",
+            "svg": "SVG Source",
+            "bindings": "Bindings",
+            "events": "Events",
+            "tooltips": "Tooltips",
+            "css": "CSS"
+        }
+    }
+}

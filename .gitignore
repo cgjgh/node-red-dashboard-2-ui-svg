@@ -1,0 +1,6 @@
+node_modules/
+ui/dist/
+coverage/
+*.log
+.DS_Store
+.env

@@ -1,0 +1,1037 @@
+<script type="text/javascript">
+(function () {
+    const BINDING_TYPES = [
+        { value: 'text', label: 'Text content' },
+        { value: 'html', label: 'HTML / markup (sanitized)' },
+        { value: 'fill', label: 'Fill color' },
+        { value: 'stroke', label: 'Stroke color' },
+        { value: 'visibility', label: 'Visibility (show/hide)' },
+        { value: 'opacity', label: 'Opacity (0..1)' },
+        { value: 'class', label: 'CSS class (toggle or set)' },
+        { value: 'attribute', label: 'SVG attribute' },
+        { value: 'style', label: 'CSS style property' },
+        { value: 'rotate', label: 'Rotate (deg)' },
+        { value: 'translate-x', label: 'Translate X' },
+        { value: 'translate-y', label: 'Translate Y' },
+        { value: 'scale', label: 'Scale (uniform)' },
+        { value: 'scale-x', label: 'Scale X' },
+        { value: 'scale-y', label: 'Scale Y' },
+        { value: 'fill-level', label: 'Fill level (0..100%)' },
+        { value: 'tooltip', label: 'Tooltip text' },
+        { value: 'animation', label: 'Animation preset' }
+    ]
+
+    const ANIMATION_PRESETS = [
+        'pulse', 'blink', 'spin', 'spin-reverse', 'flow', 'flow-reverse', 'glow', 'shake'
+    ]
+
+    const EVENT_TYPES = [
+        'click', 'dblclick', 'longpress', 'contextmenu', 'hover',
+        'mouseenter', 'mouseleave', 'mousedown', 'mouseup',
+        'touchstart', 'touchend', 'change'
+    ]
+
+    const DEFAULT_FALLBACK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">\n    <rect id="canvas_bg" x="16" y="16" width="568" height="368" rx="12" fill="#0f172a" stroke="#475569" stroke-width="2"/>\n    <text id="canvas_label" x="300" y="200" text-anchor="middle" dominant-baseline="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="20">Load a template or paste SVG</text>\n</svg>'
+
+    function formatXml (xml) {
+        if (!xml || !xml.trim()) return ''
+        const cleaned = xml.replace(/>\s+</g, '><').trim()
+        const tokens = cleaned.match(/(<[^>]+>|[^<]+)/g) || []
+        let indent = 0
+        const lines = []
+        for (let i = 0; i < tokens.length; i++) {
+            const tok = tokens[i].trim()
+            if (!tok) continue
+            if (tok.startsWith('</')) {
+                indent = Math.max(0, indent - 1)
+                lines.push('    '.repeat(indent) + tok)
+            } else if (tok.startsWith('<?') || tok.startsWith('<!') || tok.endsWith('/>')) {
+                lines.push('    '.repeat(indent) + tok)
+            } else if (tok.startsWith('<')) {
+                // Keep short <tag>text</tag> on a single line
+                if (i + 2 < tokens.length && !tokens[i + 1].startsWith('<') && tokens[i + 2].startsWith('</')) {
+                    lines.push('    '.repeat(indent) + tok + tokens[i + 1].trim() + tokens[i + 2].trim())
+                    i += 2
+                } else {
+                    lines.push('    '.repeat(indent) + tok)
+                    indent += 1
+                }
+            } else {
+                lines.push('    '.repeat(indent) + tok)
+            }
+        }
+        return lines.join('\n')
+    }
+
+    function stripUnsafeForPreview (svgString) {
+        try {
+            const parser = new DOMParser()
+            const doc = parser.parseFromString(svgString, 'image/svg+xml')
+            const svg = doc.querySelector('svg')
+            if (!svg) return null
+            doc.querySelectorAll('script, foreignObject').forEach(el => el.remove())
+            doc.querySelectorAll('*').forEach(el => {
+                Array.from(el.attributes).forEach(attr => {
+                    if (/^on/i.test(attr.name) || /^\s*javascript:/i.test(attr.value)) {
+                        el.removeAttribute(attr.name)
+                    }
+                })
+            })
+            return svg
+        } catch (_err) {
+            return null
+        }
+    }
+
+    function serializeValueMap (rows) {
+        return rows.filter(r => r.input !== '' || r.output !== '')
+    }
+
+    function serializeThresholds (rows) {
+        return rows.filter(r => r.output !== '')
+    }
+
+    function addKeyValRow (container, keyPlaceholder, valPlaceholder, keyVal, outVal, keyWidth) {
+        const row = $('<div/>', { class: 'ui-svg-subrow' }).appendTo(container)
+        $('<input/>', {
+            type: 'text',
+            class: 'ui-svg-kv-key',
+            placeholder: keyPlaceholder,
+            value: keyVal !== undefined && keyVal !== null ? String(keyVal) : ''
+        }).css({ width: keyWidth || '42%' }).appendTo(row)
+        $('<span/>', { text: '→', class: 'ui-svg-arrow' }).appendTo(row)
+        $('<input/>', {
+            type: 'text',
+            class: 'ui-svg-kv-val',
+            placeholder: valPlaceholder,
+            value: outVal !== undefined && outVal !== null ? String(outVal) : ''
+        }).css({ width: '42%' }).appendTo(row)
+        $('<button/>', {
+            type: 'button',
+            class: 'red-ui-button red-ui-button-small ui-svg-kv-del',
+            title: 'Remove row'
+        }).append('<i class="fa fa-times"></i>').on('click', function () {
+            row.remove()
+        }).appendTo(row)
+        return row
+    }
+
+    RED.nodes.registerType('ui-svg', {
+        category: RED._('@flowfuse/node-red-dashboard/ui-base:ui-base.label.category'),
+        color: RED._('@flowfuse/node-red-dashboard/ui-base:ui-base.colors.light'),
+        defaults: {
+            name: { value: '' },
+            group: { type: 'ui-group', required: true },
+            order: { value: 0 },
+            width: {
+                value: 6,
+                validate: function (v) {
+                    const width = v || 0
+                    const currentGroup = $('#node-input-group').val() || this.group
+                    const groupNode = RED.nodes.node(currentGroup)
+                    const valid = !groupNode || +width <= +groupNode.width
+                    $('#node-input-size').toggleClass('input-error', !valid)
+                    return valid
+                }
+            },
+            height: { value: 6 },
+            label: { value: '' },
+            svg: { value: DEFAULT_FALLBACK_SVG },
+            bindings: { value: [] },
+            events: { value: [] },
+            tooltips: { value: [] },
+            customCss: { value: '' },
+            aspectFit: { value: 'contain' },
+            backgroundMode: { value: 'surface' },
+            backgroundColor: { value: '#0f172a' },
+            showGrid: { value: false },
+            panZoom: { value: true },
+            showControls: { value: true },
+            controlsPosition: { value: 'top-right' },
+            minZoom: { value: 0.25 },
+            maxZoom: { value: 8 },
+            wheelZoom: { value: 'direct' },
+            pinchZoom: { value: true },
+            doubleClickZoom: { value: true },
+            panBounds: { value: true },
+            clickableCursor: { value: true },
+            hoverHighlight: { value: true },
+            emitAllClicks: { value: false },
+            longPressMs: { value: 550 },
+            showCoordinates: { value: false },
+            autoTitleTooltip: { value: true },
+            tooltipTheme: { value: 'auto' },
+            sanitize: { value: true },
+            allowForeignObject: { value: false },
+            persistState: { value: false },
+            passthru: { value: false }
+        },
+        inputs: 1,
+        outputs: 1,
+        icon: 'ui-svg.svg',
+        label: function () {
+            return this.name || this.label || 'ui-svg'
+        },
+        oneditprepare: function () {
+            const node = this
+            const sizer = $.fn.ffElementSizer ? 'ffElementSizer' : 'elementSizer'
+            $('#node-input-size')[sizer]({
+                width: '#node-input-width',
+                height: '#node-input-height',
+                group: '#node-input-group'
+            })
+
+            // Tabs
+            const tabs = RED.tabs.create({
+                id: 'ui-svg-tabs',
+                onchange: function (tab) {
+                    $('#ui-svg-tabs-content').children().hide()
+                    $('#' + tab.id).show()
+                    if (tab.id === 'ui-svg-tab-svg' && node._svgEditor) {
+                        setTimeout(function () { node._svgEditor.resize() }, 50)
+                    }
+                    if (tab.id === 'ui-svg-tab-css' && node._cssEditor) {
+                        setTimeout(function () { node._cssEditor.resize() }, 50)
+                    }
+                }
+            })
+            tabs.addTab({ id: 'ui-svg-tab-general', label: 'General' })
+            tabs.addTab({ id: 'ui-svg-tab-svg', label: 'SVG Source' })
+            tabs.addTab({ id: 'ui-svg-tab-bindings', label: 'Bindings' })
+            tabs.addTab({ id: 'ui-svg-tab-events', label: 'Events' })
+            tabs.addTab({ id: 'ui-svg-tab-tooltips', label: 'Tooltips' })
+            tabs.addTab({ id: 'ui-svg-tab-css', label: 'CSS' })
+
+            // Background color visibility toggle
+            function toggleBgColor () {
+                $('#ui-svg-bg-color-row').toggle($('#node-input-backgroundMode').val() === 'custom')
+            }
+            $('#node-input-backgroundMode').on('change', toggleBgColor)
+            toggleBgColor()
+
+            // ACE editors
+            node._svgEditor = RED.editor.createEditor({
+                id: 'ui-svg-source-editor',
+                mode: 'ace/mode/xml',
+                value: node.svg || DEFAULT_FALLBACK_SVG
+            })
+            node._cssEditor = RED.editor.createEditor({
+                id: 'ui-svg-css-editor',
+                mode: 'ace/mode/css',
+                value: node.customCss || ''
+            })
+
+            let selectedSelector = ''
+            let discoveredElements = []
+
+            function updateSelectorDatalist () {
+                const list = $('#ui-svg-selectors-list').empty()
+                discoveredElements.forEach(function (item) {
+                    $('<option/>', { value: '#' + item.id, text: item.label || item.tag }).appendTo(list)
+                })
+            }
+
+            function renderPreviewAndScan () {
+                const raw = node._svgEditor.getValue()
+                const statusEl = $('#ui-svg-validation-badge')
+                const previewHost = $('#ui-svg-preview-host').empty()
+                const chipsHost = $('#ui-svg-id-chips').empty()
+                const filter = ($('#ui-svg-id-search').val() || '').trim().toLowerCase()
+
+                const svgEl = stripUnsafeForPreview(raw)
+                if (!svgEl) {
+                    statusEl.removeClass('ui-svg-badge-ok ui-svg-badge-warn').addClass('ui-svg-badge-err').text('Invalid SVG XML')
+                    previewHost.append('<div class="ui-svg-preview-empty">Enter valid SVG markup to preview.</div>')
+                    discoveredElements = []
+                    updateSelectorDatalist()
+                    return
+                }
+
+                // Validation warnings
+                const warnings = []
+                if (!svgEl.getAttribute('viewBox')) {
+                    warnings.push('missing viewBox')
+                }
+                const seenIds = {}
+                const dupIds = []
+                const items = []
+                svgEl.querySelectorAll('[id]').forEach(function (el) {
+                    const id = el.getAttribute('id')
+                    if (!id) return
+                    if (seenIds[id]) {
+                        dupIds.push(id)
+                    } else {
+                        seenIds[id] = true
+                        const label = el.getAttribute('inkscape:label') ||
+                            (el.querySelector(':scope > title') ? el.querySelector(':scope > title').textContent.trim() : '')
+                        items.push({ id, tag: el.tagName.toLowerCase(), label })
+                    }
+                })
+                if (dupIds.length > 0) {
+                    warnings.push(dupIds.length + ' duplicate id(s)')
+                }
+
+                if (warnings.length > 0) {
+                    statusEl.removeClass('ui-svg-badge-ok ui-svg-badge-err').addClass('ui-svg-badge-warn').text(warnings.join(' · ') + ' · ' + items.length + ' IDs')
+                } else {
+                    statusEl.removeClass('ui-svg-badge-warn ui-svg-badge-err').addClass('ui-svg-badge-ok').text('Valid SVG · ' + items.length + ' IDs')
+                }
+
+                discoveredElements = items
+                updateSelectorDatalist()
+
+                // Interactive preview
+                svgEl.setAttribute('width', '100%')
+                svgEl.setAttribute('height', '100%')
+                svgEl.style.maxHeight = '220px'
+                svgEl.style.display = 'block'
+
+                const imported = document.importNode(svgEl, true)
+                imported.addEventListener('click', function (ev) {
+                    const target = ev.target.closest('[id]')
+                    if (!target || !imported.contains(target)) return
+                    const sel = '#' + target.getAttribute('id')
+                    selectElement(sel, imported)
+                })
+                previewHost.append(imported)
+
+                // Chips
+                const filtered = items.filter(function (it) {
+                    if (!filter) return true
+                    return it.id.toLowerCase().includes(filter) || it.tag.includes(filter) || (it.label || '').toLowerCase().includes(filter)
+                })
+                if (filtered.length === 0) {
+                    chipsHost.append('<span class="ui-svg-muted">No matching IDs</span>')
+                } else {
+                    filtered.forEach(function (it) {
+                        const sel = '#' + it.id
+                        const chip = $('<button/>', {
+                            type: 'button',
+                            class: 'ui-svg-chip' + (selectedSelector === sel ? ' active' : ''),
+                            title: (it.label ? it.label + ' — ' : '') + '<' + it.tag + '>'
+                        }).text(sel).on('click', function () {
+                            selectElement(sel, imported)
+                        })
+                        chipsHost.append(chip)
+                    })
+                }
+            }
+
+            function selectElement (sel, svgNode) {
+                selectedSelector = sel
+                $('#ui-svg-selected-label').text(sel)
+                $('#ui-svg-quick-actions').show()
+                $('#ui-svg-id-chips .ui-svg-chip').each(function () {
+                    $(this).toggleClass('active', $(this).text() === sel)
+                })
+                if (svgNode) {
+                    svgNode.querySelectorAll('.ui-svg-preview-selected').forEach(el => el.classList.remove('ui-svg-preview-selected'))
+                    try {
+                        const hit = svgNode.querySelector(sel)
+                        if (hit) hit.classList.add('ui-svg-preview-selected')
+                    } catch (_err) { /* ignore invalid selector */ }
+                }
+            }
+
+            // Load templates from admin endpoint
+            let loadedTemplates = []
+            $.getJSON('ui-svg/templates').done(function (data) {
+                if (!Array.isArray(data)) return
+                loadedTemplates = data
+                const sel = $('#ui-svg-template-select')
+                data.forEach(function (t) {
+                    $('<option/>', { value: t.id, text: t.name }).appendTo(sel)
+                })
+                // If creating a brand-new node with default fallback, offer Smart Home template transparently
+                if (!node.svg || node.svg === DEFAULT_FALLBACK_SVG) {
+                    const smart = data.find(t => t.id === 'smart-home-floorplan')
+                    if (smart && node._svgEditor.getValue() === DEFAULT_FALLBACK_SVG) {
+                        node._svgEditor.setValue(smart.svg, -1)
+                        renderPreviewAndScan()
+                    }
+                }
+            }).fail(function () {
+                // Keep fallback editor content silently
+            })
+
+            $('#ui-svg-load-template-btn').on('click', function () {
+                const id = $('#ui-svg-template-select').val()
+                const found = loadedTemplates.find(t => t.id === id)
+                if (!found) return
+                node._svgEditor.setValue(found.svg, -1)
+                renderPreviewAndScan()
+            })
+
+            $('#ui-svg-upload-btn').on('click', function () {
+                $('#ui-svg-file-input').trigger('click')
+            })
+            $('#ui-svg-file-input').on('change', function (ev) {
+                const file = ev.target.files && ev.target.files[0]
+                if (!file) return
+                const reader = new FileReader()
+                reader.onload = function (loadEv) {
+                    if (typeof loadEv.target.result === 'string') {
+                        node._svgEditor.setValue(loadEv.target.result, -1)
+                        renderPreviewAndScan()
+                    }
+                }
+                reader.readAsText(file)
+                $(this).val('')
+            })
+
+            $('#ui-svg-format-btn').on('click', function () {
+                node._svgEditor.setValue(formatXml(node._svgEditor.getValue()), -1)
+                renderPreviewAndScan()
+            })
+            $('#ui-svg-scan-btn').on('click', renderPreviewAndScan)
+            $('#ui-svg-toggle-preview-btn').on('click', function () {
+                $('#ui-svg-preview-panel').toggle()
+            })
+            $('#ui-svg-id-search').on('input', renderPreviewAndScan)
+
+            let scanTimer = null
+            node._svgEditor.on('change', function () {
+                clearTimeout(scanTimer)
+                scanTimer = setTimeout(renderPreviewAndScan, 400)
+            })
+
+            // Quick add actions from preview selection
+            $('#ui-svg-quick-binding').on('click', function () {
+                if (!selectedSelector) return
+                $('#node-input-bindings-container').editableList('addItem', {
+                    selector: selectedSelector,
+                    bindType: 'fill',
+                    source: 'payload',
+                    mappingMode: 'direct'
+                })
+                tabs.activateTab('ui-svg-tab-bindings')
+            })
+            $('#ui-svg-quick-event').on('click', function () {
+                if (!selectedSelector) return
+                $('#node-input-events-container').editableList('addItem', {
+                    selector: selectedSelector,
+                    event: 'click',
+                    topic: selectedSelector.replace(/^#/, ''),
+                    payload: '',
+                    payloadType: 'id'
+                })
+                tabs.activateTab('ui-svg-tab-events')
+            })
+            $('#ui-svg-quick-tooltip').on('click', function () {
+                if (!selectedSelector) return
+                $('#node-input-tooltips-container').editableList('addItem', {
+                    selector: selectedSelector,
+                    title: selectedSelector.replace(/^#/, ''),
+                    text: '',
+                    trigger: 'hover'
+                })
+                tabs.activateTab('ui-svg-tab-tooltips')
+            })
+
+            // Bindings editableList
+            $('#node-input-bindings-container').editableList({
+                addButton: 'Add binding',
+                removable: true,
+                sortable: true,
+                addItem: function (container, _i, data) {
+                    const row = $('<div/>', { class: 'ui-svg-list-card' }).appendTo(container)
+
+                    const top = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-selector',
+                        list: 'ui-svg-selectors-list',
+                        placeholder: 'Selector (#id or .class)',
+                        value: data.selector || ''
+                    }).css({ width: '32%' }).appendTo(top)
+
+                    const typeSel = $('<select/>', { class: 'ui-svg-bind-type' }).css({ width: '32%' }).appendTo(top)
+                    BINDING_TYPES.forEach(bt => {
+                        $('<option/>', { value: bt.value, text: bt.label }).appendTo(typeSel)
+                    })
+                    typeSel.val(data.bindType || 'text')
+
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-source',
+                        placeholder: 'Source (payload.temp)',
+                        value: data.source || 'payload'
+                    }).css({ width: '32%' }).appendTo(top)
+
+                    const mid = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-topic',
+                        placeholder: 'Topic filter (optional, +/#)',
+                        value: data.topic || ''
+                    }).css({ width: '32%' }).appendTo(mid)
+
+                    const propInput = $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-property',
+                        placeholder: 'Attr / class / preset',
+                        value: data.property || ''
+                    }).css({ width: '32%' }).appendTo(mid)
+
+                    const mapMode = $('<select/>', { class: 'ui-svg-bind-mode' }).css({ width: '32%' }).appendTo(mid)
+                    ;[
+                        ['direct', 'Mode: Direct'],
+                        ['map', 'Mode: Value map'],
+                        ['thresholds', 'Mode: Thresholds'],
+                        ['range', 'Mode: Linear range']
+                    ].forEach(([v, l]) => $('<option/>', { value: v, text: l }).appendTo(mapMode))
+                    mapMode.val(data.mappingMode || 'direct')
+
+                    const opts = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-format',
+                        placeholder: 'Format e.g. {{value|fixed:1}} °C',
+                        value: data.format || ''
+                    }).css({ width: '44%' }).appendTo(opts)
+                    $('<input/>', {
+                        type: 'number',
+                        class: 'ui-svg-bind-transition',
+                        placeholder: 'Trans (ms)',
+                        min: 0,
+                        value: data.transitionMs !== undefined ? data.transitionMs : ''
+                    }).css({ width: '24%' }).appendTo(opts)
+                    const invLabel = $('<label/>', { class: 'ui-svg-inline-check' }).appendTo(opts)
+                    $('<input/>', { type: 'checkbox', class: 'ui-svg-bind-invert' }).prop('checked', !!data.invert).appendTo(invLabel)
+                    invLabel.append(' Invert')
+
+                    // Contextual mapping panel
+                    const mapPanel = $('<div/>', { class: 'ui-svg-map-panel' }).appendTo(row)
+                    const mapList = $('<div/>', { class: 'ui-svg-map-list' }).appendTo(mapPanel)
+                    const mapAdd = $('<button/>', { type: 'button', class: 'red-ui-button red-ui-button-small ui-svg-map-add' })
+                        .append('<i class="fa fa-plus"></i> Row').appendTo(mapPanel)
+                    const defaultOut = $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-bind-default',
+                        placeholder: 'Default output (fallback)',
+                        value: data.defaultOutput || ''
+                    }).css({ width: '48%', marginLeft: '6px' }).appendTo(mapPanel)
+
+                    const rangePanel = $('<div/>', { class: 'ui-svg-range-panel ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', { type: 'number', step: 'any', class: 'ui-svg-range-in-min', placeholder: 'In min', value: data.inMin !== undefined ? data.inMin : 0 }).css({ width: '19%' }).appendTo(rangePanel)
+                    $('<input/>', { type: 'number', step: 'any', class: 'ui-svg-range-in-max', placeholder: 'In max', value: data.inMax !== undefined ? data.inMax : 100 }).css({ width: '19%' }).appendTo(rangePanel)
+                    $('<input/>', { type: 'number', step: 'any', class: 'ui-svg-range-out-min', placeholder: 'Out min', value: data.outMin !== undefined ? data.outMin : 0 }).css({ width: '19%' }).appendTo(rangePanel)
+                    $('<input/>', { type: 'number', step: 'any', class: 'ui-svg-range-out-max', placeholder: 'Out max', value: data.outMax !== undefined ? data.outMax : 100 }).css({ width: '19%' }).appendTo(rangePanel)
+                    const clampLbl = $('<label/>', { class: 'ui-svg-inline-check' }).appendTo(rangePanel)
+                    $('<input/>', { type: 'checkbox', class: 'ui-svg-range-clamp' }).prop('checked', data.clamp !== false).appendTo(clampLbl)
+                    clampLbl.append(' Clamp')
+
+                    function populateMapRows (mode) {
+                        mapList.empty()
+                        if (mode === 'map') {
+                            const entries = Array.isArray(data.valueMap)
+                                ? data.valueMap
+                                : (data.valueMap && typeof data.valueMap === 'object'
+                                    ? Object.entries(data.valueMap).map(([input, output]) => ({ input, output }))
+                                    : [{ input: 'true', output: '#22c55e' }, { input: 'false', output: '#64748b' }])
+                            entries.forEach(e => addKeyValRow(mapList, 'Input value', 'Output value', e.input, e.output))
+                        } else if (mode === 'thresholds') {
+                            const entries = Array.isArray(data.thresholds)
+                                ? data.thresholds
+                                : [{ max: 20, output: '#38bdf8' }, { max: 26, output: '#22c55e' }, { max: '', output: '#ef4444' }]
+                            entries.forEach(e => addKeyValRow(mapList, 'Max (blank = else)', 'Output value', e.max, e.output))
+                        }
+                    }
+
+                    mapAdd.on('click', function () {
+                        const mode = mapMode.val()
+                        if (mode === 'map') addKeyValRow(mapList, 'Input value', 'Output value', '', '')
+                        if (mode === 'thresholds') addKeyValRow(mapList, 'Max (blank = else)', 'Output value', '', '')
+                    })
+
+                    function updateVisibility () {
+                        const bt = typeSel.val()
+                        if (bt === 'attribute') {
+                            propInput.show().attr('placeholder', 'Attribute (e.g. r, d, cx)')
+                        } else if (bt === 'style') {
+                            propInput.show().attr('placeholder', 'CSS prop (e.g. stroke-width)')
+                        } else if (bt === 'class') {
+                            propInput.show().attr('placeholder', 'Class name (blank = replace)')
+                        } else if (bt === 'animation') {
+                            propInput.show().attr('placeholder', 'Preset: ' + ANIMATION_PRESETS.slice(0, 4).join('/'))
+                        } else if (bt === 'fill-level') {
+                            propInput.show().attr('placeholder', 'Direction: up/down/left/right')
+                        } else {
+                            propInput.hide()
+                        }
+                        const mode = mapMode.val()
+                        if (mode === 'map' || mode === 'thresholds') {
+                            mapPanel.show()
+                            rangePanel.hide()
+                            defaultOut.toggle(mode === 'map' || mode === 'thresholds')
+                            if (mapList.children().length === 0) populateMapRows(mode)
+                        } else if (mode === 'range') {
+                            mapPanel.hide()
+                            rangePanel.show()
+                        } else {
+                            mapPanel.hide()
+                            rangePanel.hide()
+                        }
+                    }
+
+                    typeSel.on('change', updateVisibility)
+                    mapMode.on('change', function () {
+                        mapList.empty()
+                        updateVisibility()
+                    })
+                    updateVisibility()
+                }
+            })
+
+            ;(Array.isArray(node.bindings) ? node.bindings : []).forEach(b => {
+                $('#node-input-bindings-container').editableList('addItem', b)
+            })
+
+            // Events editableList
+            $('#node-input-events-container').editableList({
+                addButton: 'Add event',
+                removable: true,
+                sortable: true,
+                addItem: function (container, _i, data) {
+                    const row = $('<div/>', { class: 'ui-svg-list-card' }).appendTo(container)
+                    const top = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-ev-selector',
+                        list: 'ui-svg-selectors-list',
+                        placeholder: 'Selector (#id or .class)',
+                        value: data.selector || ''
+                    }).css({ width: '36%' }).appendTo(top)
+
+                    const evSel = $('<select/>', { class: 'ui-svg-ev-type' }).css({ width: '28%' }).appendTo(top)
+                    EVENT_TYPES.forEach(et => $('<option/>', { value: et, text: et }).appendTo(evSel))
+                    evSel.val(data.event || 'click')
+
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-ev-topic',
+                        placeholder: 'Output msg.topic',
+                        value: data.topic || ''
+                    }).css({ width: '32%' }).appendTo(top)
+
+                    const bot = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    const payloadInput = $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-ev-payload'
+                    }).css({ width: '68%' }).appendTo(bot)
+                    const idType = {
+                        value: 'id',
+                        label: 'element ID',
+                        hasValue: false
+                    }
+                    payloadInput.typedInput({
+                        default: data.payloadType || 'id',
+                        types: [idType, 'str', 'num', 'bool', 'json']
+                    })
+                    if (data.payload !== undefined && data.payload !== null && data.payloadType !== 'id') {
+                        payloadInput.typedInput('value', typeof data.payload === 'string' ? data.payload : JSON.stringify(data.payload))
+                    }
+
+                    const preventLbl = $('<label/>', { class: 'ui-svg-inline-check' }).css({ marginLeft: '8px' }).appendTo(bot)
+                    $('<input/>', { type: 'checkbox', class: 'ui-svg-ev-prevent' }).prop('checked', !!data.preventDefault).appendTo(preventLbl)
+                    preventLbl.append(' Prevent default')
+                }
+            })
+
+            ;(Array.isArray(node.events) ? node.events : []).forEach(e => {
+                $('#node-input-events-container').editableList('addItem', e)
+            })
+
+            // Tooltips editableList
+            $('#node-input-tooltips-container').editableList({
+                addButton: 'Add tooltip',
+                removable: true,
+                sortable: true,
+                addItem: function (container, _i, data) {
+                    const row = $('<div/>', { class: 'ui-svg-list-card' }).appendTo(container)
+                    const top = $('<div/>', { class: 'ui-svg-grid-row' }).appendTo(row)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-tt-selector',
+                        list: 'ui-svg-selectors-list',
+                        placeholder: 'Selector (#id)',
+                        value: data.selector || ''
+                    }).css({ width: '36%' }).appendTo(top)
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-tt-title',
+                        placeholder: 'Title (optional)',
+                        value: data.title || ''
+                    }).css({ width: '38%' }).appendTo(top)
+                    const trig = $('<select/>', { class: 'ui-svg-tt-trigger' }).css({ width: '22%' }).appendTo(top)
+                    $('<option/>', { value: 'hover', text: 'Hover' }).appendTo(trig)
+                    $('<option/>', { value: 'click', text: 'Click' }).appendTo(trig)
+                    trig.val(data.trigger || 'hover')
+
+                    $('<input/>', {
+                        type: 'text',
+                        class: 'ui-svg-tt-text',
+                        placeholder: 'Tooltip body text',
+                        value: data.text || ''
+                    }).css({ width: '100%', marginTop: '4px' }).appendTo(row)
+                }
+            })
+
+            ;(Array.isArray(node.tooltips) ? node.tooltips : []).forEach(t => {
+                $('#node-input-tooltips-container').editableList('addItem', t)
+            })
+
+            renderPreviewAndScan()
+        },
+        oneditsave: function () {
+            const node = this
+            if (node._svgEditor) {
+                node.svg = node._svgEditor.getValue()
+                node._svgEditor.destroy()
+                delete node._svgEditor
+            }
+            if (node._cssEditor) {
+                node.customCss = node._cssEditor.getValue()
+                node._cssEditor.destroy()
+                delete node._cssEditor
+            }
+
+            // Collect bindings
+            const bindings = []
+            $('#node-input-bindings-container').editableList('items').each(function () {
+                const row = $(this)
+                const selector = (row.find('.ui-svg-bind-selector').val() || '').trim()
+                if (!selector) return
+                const mode = row.find('.ui-svg-bind-mode').val() || 'direct'
+                const item = {
+                    selector,
+                    bindType: row.find('.ui-svg-bind-type').val() || 'text',
+                    source: (row.find('.ui-svg-bind-source').val() || 'payload').trim(),
+                    topic: (row.find('.ui-svg-bind-topic').val() || '').trim(),
+                    property: (row.find('.ui-svg-bind-property').val() || '').trim(),
+                    mappingMode: mode,
+                    format: row.find('.ui-svg-bind-format').val() || '',
+                    invert: row.find('.ui-svg-bind-invert').is(':checked'),
+                    defaultOutput: row.find('.ui-svg-bind-default').val() || ''
+                }
+                const transVal = row.find('.ui-svg-bind-transition').val()
+                if (transVal !== '') item.transitionMs = Number(transVal)
+                if (item.bindType === 'fill-level' && item.property) {
+                    item.direction = item.property
+                }
+                if (mode === 'map') {
+                    const pairs = []
+                    row.find('.ui-svg-map-list .ui-svg-subrow').each(function () {
+                        pairs.push({
+                            input: $(this).find('.ui-svg-kv-key').val(),
+                            output: $(this).find('.ui-svg-kv-val').val()
+                        })
+                    })
+                    item.valueMap = serializeValueMap(pairs)
+                } else if (mode === 'thresholds') {
+                    const rows = []
+                    row.find('.ui-svg-map-list .ui-svg-subrow').each(function () {
+                        rows.push({
+                            max: $(this).find('.ui-svg-kv-key').val(),
+                            output: $(this).find('.ui-svg-kv-val').val()
+                        })
+                    })
+                    item.thresholds = serializeThresholds(rows)
+                } else if (mode === 'range') {
+                    item.inMin = Number(row.find('.ui-svg-range-in-min').val())
+                    item.inMax = Number(row.find('.ui-svg-range-in-max').val())
+                    item.outMin = Number(row.find('.ui-svg-range-out-min').val())
+                    item.outMax = Number(row.find('.ui-svg-range-out-max').val())
+                    item.clamp = row.find('.ui-svg-range-clamp').is(':checked')
+                }
+                bindings.push(item)
+            })
+            node.bindings = bindings
+
+            // Collect events
+            const events = []
+            $('#node-input-events-container').editableList('items').each(function () {
+                const row = $(this)
+                const selector = (row.find('.ui-svg-ev-selector').val() || '').trim()
+                if (!selector) return
+                const payloadInput = row.find('.ui-svg-ev-payload')
+                const payloadType = payloadInput.typedInput('type')
+                const payload = payloadType === 'id' ? '' : payloadInput.typedInput('value')
+                events.push({
+                    selector,
+                    event: row.find('.ui-svg-ev-type').val() || 'click',
+                    topic: row.find('.ui-svg-ev-topic').val() || '',
+                    payloadType,
+                    payload,
+                    preventDefault: row.find('.ui-svg-ev-prevent').is(':checked')
+                })
+            })
+            node.events = events
+
+            // Collect tooltips
+            const tooltips = []
+            $('#node-input-tooltips-container').editableList('items').each(function () {
+                const row = $(this)
+                const selector = (row.find('.ui-svg-tt-selector').val() || '').trim()
+                if (!selector) return
+                tooltips.push({
+                    selector,
+                    title: row.find('.ui-svg-tt-title').val() || '',
+                    text: row.find('.ui-svg-tt-text').val() || '',
+                    trigger: row.find('.ui-svg-tt-trigger').val() || 'hover'
+                })
+            })
+            node.tooltips = tooltips
+        },
+        oneditcancel: function () {
+            if (this._svgEditor) {
+                this._svgEditor.destroy()
+                delete this._svgEditor
+            }
+            if (this._cssEditor) {
+                this._cssEditor.destroy()
+                delete this._cssEditor
+            }
+        }
+    })
+})()
+</script>
+
+<style>
+    .ui-svg-editor-tabs { margin-bottom: 10px; }
+    .ui-svg-section-title { font-weight: 600; margin: 12px 0 6px; border-bottom: 1px solid var(--red-ui-primary-border-color, #ddd); padding-bottom: 3px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+    .ui-svg-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    .ui-svg-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; margin-left: auto; }
+    .ui-svg-badge-ok { background: #dcfce7; color: #166534; }
+    .ui-svg-badge-warn { background: #fef9c3; color: #854d0e; }
+    .ui-svg-badge-err { background: #fee2e2; color: #991b1b; }
+    .ui-svg-preview-panel { border: 1px solid var(--red-ui-primary-border-color, #ccc); border-radius: 4px; padding: 8px; margin-bottom: 8px; background: var(--red-ui-secondary-background, #f8fafc); }
+    .ui-svg-preview-host { min-height: 100px; max-height: 185px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #0f172a10; border-radius: 4px; }
+    .ui-svg-preview-empty { opacity: 0.65; font-size: 12px; padding: 18px; }
+    .ui-svg-preview-selected { outline: 2px solid #38bdf8; filter: drop-shadow(0 0 6px #38bdf8); }
+    .ui-svg-id-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .ui-svg-id-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 92px; overflow-y: auto; flex: 1; }
+    .ui-svg-chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--red-ui-primary-border-color, #cbd5e1); background: var(--red-ui-primary-background, #fff); cursor: pointer; font-family: monospace; }
+    .ui-svg-chip.active { background: #0284c7; color: #fff; border-color: #0284c7; }
+    .ui-svg-quick-actions { display: none; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; padding-top: 6px; border-top: 1px dashed var(--red-ui-primary-border-color, #cbd5e1); }
+    .ui-svg-muted { opacity: 0.6; font-size: 11px; }
+    .ui-svg-list-card { display: flex; flex-direction: column; gap: 4px; }
+    .ui-svg-grid-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .ui-svg-inline-check { display: inline-flex; align-items: center; gap: 4px; width: auto !important; margin: 0 !important; font-size: 12px; }
+    .ui-svg-inline-check input[type="checkbox"] { width: auto !important; margin: 0 !important; }
+    .ui-svg-map-panel { background: var(--red-ui-secondary-background, #f1f5f9); border-radius: 4px; padding: 6px; margin-top: 3px; }
+    .ui-svg-subrow { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+    .ui-svg-arrow { opacity: 0.65; font-size: 12px; }
+    .ui-svg-cheatsheet { margin-top: 8px; font-size: 11px; line-height: 1.7; opacity: 0.85; }
+    .ui-svg-cheatsheet code { margin-right: 4px; }
+    .ui-svg-two-col { display: flex; gap: 16px; flex-wrap: wrap; }
+    .ui-svg-two-col .form-row { flex: 1; min-width: 220px; }
+    .ui-svg-check-row { display: flex; flex-wrap: wrap; gap: 14px; margin: 6px 0 10px; }
+    .ui-svg-check-row label { width: auto !important; display: inline-flex; align-items: center; gap: 5px; margin: 0 !important; }
+    .ui-svg-check-row input[type="checkbox"] { width: auto !important; margin: 0 !important; }
+</style>
+
+<script type="text/html" data-template-name="ui-svg">
+    <datalist id="ui-svg-selectors-list"></datalist>
+
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name" placeholder="Name">
+    </div>
+
+    <div class="form-row ui-svg-editor-tabs">
+        <ul id="ui-svg-tabs"></ul>
+    </div>
+
+    <div id="ui-svg-tabs-content">
+        <!-- TAB 1: GENERAL -->
+        <div id="ui-svg-tab-general">
+            <div class="form-row">
+                <label for="node-input-group"><i class="fa fa-table"></i> Group</label>
+                <input type="text" id="node-input-group">
+            </div>
+            <div class="form-row">
+                <label><i class="fa fa-object-group"></i> Size</label>
+                <input type="hidden" id="node-input-width">
+                <input type="hidden" id="node-input-height">
+                <input type="hidden" id="node-input-order">
+                <button type="button" class="editor-button" id="node-input-size"></button>
+            </div>
+            <div class="form-row">
+                <label for="node-input-label"><i class="fa fa-i-cursor"></i> Label</label>
+                <input type="text" id="node-input-label" placeholder="Optional widget heading">
+            </div>
+
+            <div class="ui-svg-section-title">Display &amp; Background</div>
+            <div class="ui-svg-two-col">
+                <div class="form-row">
+                    <label for="node-input-aspectFit">Aspect Fit</label>
+                    <select id="node-input-aspectFit" style="width: 100%;">
+                        <option value="contain">Contain (fit inside)</option>
+                        <option value="cover">Cover (fill &amp; crop)</option>
+                        <option value="fill">Stretch (fill)</option>
+                        <option value="none">None (original)</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label for="node-input-backgroundMode">Background</label>
+                    <select id="node-input-backgroundMode" style="width: 100%;">
+                        <option value="surface">Theme Surface</option>
+                        <option value="transparent">Transparent</option>
+                        <option value="custom">Custom Color</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row" id="ui-svg-bg-color-row">
+                <label for="node-input-backgroundColor">BG Color</label>
+                <input type="color" id="node-input-backgroundColor" style="width: 60px; height: 28px; padding: 2px;">
+            </div>
+            <div class="ui-svg-check-row">
+                <label><input type="checkbox" id="node-input-showGrid"> Blueprint grid</label>
+                <label><input type="checkbox" id="node-input-clickableCursor"> Pointer cursor on interactive shapes</label>
+                <label><input type="checkbox" id="node-input-hoverHighlight"> Hover highlight</label>
+                <label><input type="checkbox" id="node-input-showCoordinates"> Show cursor coordinates</label>
+            </div>
+
+            <div class="ui-svg-section-title">Pan &amp; Zoom</div>
+            <div class="ui-svg-check-row">
+                <label><input type="checkbox" id="node-input-panZoom"> Enable pan &amp; zoom</label>
+                <label><input type="checkbox" id="node-input-showControls"> Show toolbar</label>
+                <label><input type="checkbox" id="node-input-pinchZoom"> Pinch zoom</label>
+                <label><input type="checkbox" id="node-input-doubleClickZoom"> Double-click zoom</label>
+                <label><input type="checkbox" id="node-input-panBounds"> Clamp pan bounds</label>
+            </div>
+            <div class="ui-svg-two-col">
+                <div class="form-row">
+                    <label for="node-input-controlsPosition">Toolbar</label>
+                    <select id="node-input-controlsPosition" style="width: 100%;">
+                        <option value="top-right">Top Right</option>
+                        <option value="bottom-right">Bottom Right</option>
+                        <option value="top-left">Top Left</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="none">Hidden</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <label for="node-input-wheelZoom">Wheel Zoom</label>
+                    <select id="node-input-wheelZoom" style="width: 100%;">
+                        <option value="direct">Scroll wheel zooms</option>
+                        <option value="ctrl">Ctrl/Cmd + wheel zooms</option>
+                        <option value="off">Disabled</option>
+                    </select>
+                </div>
+            </div>
+            <div class="ui-svg-two-col">
+                <div class="form-row">
+                    <label for="node-input-minZoom">Min Zoom</label>
+                    <input type="number" id="node-input-minZoom" min="0.05" max="1" step="0.05" style="width: 100%;">
+                </div>
+                <div class="form-row">
+                    <label for="node-input-maxZoom">Max Zoom</label>
+                    <input type="number" id="node-input-maxZoom" min="1" max="40" step="0.5" style="width: 100%;">
+                </div>
+            </div>
+
+            <div class="ui-svg-section-title">Events, Security &amp; State</div>
+            <div class="ui-svg-two-col">
+                <div class="form-row">
+                    <label for="node-input-longPressMs">Long Press (ms)</label>
+                    <input type="number" id="node-input-longPressMs" min="150" max="3000" step="50" style="width: 100%;">
+                </div>
+            </div>
+            <div class="ui-svg-check-row">
+                <label><input type="checkbox" id="node-input-emitAllClicks"> Emit clicks for all elements with ID</label>
+                <label><input type="checkbox" id="node-input-sanitize"> Sanitize SVG (DOMPurify)</label>
+                <label><input type="checkbox" id="node-input-allowForeignObject"> Allow foreignObject HTML</label>
+                <label><input type="checkbox" id="node-input-persistState"> Persist state to disk</label>
+                <label><input type="checkbox" id="node-input-passthru"> Pass through input messages</label>
+            </div>
+        </div>
+
+        <!-- TAB 2: SVG SOURCE -->
+        <div id="ui-svg-tab-svg" style="display:none;">
+            <div class="ui-svg-toolbar">
+                <input type="file" id="ui-svg-file-input" accept=".svg,image/svg+xml" style="display:none;">
+                <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-upload-btn"><i class="fa fa-upload"></i> Upload .svg</button>
+                <select id="ui-svg-template-select" style="width: 170px; height: 24px; padding: 0 4px;"></select>
+                <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-load-template-btn">Load</button>
+                <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-format-btn"><i class="fa fa-indent"></i> Format</button>
+                <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-toggle-preview-btn"><i class="fa fa-eye"></i> Preview</button>
+                <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-scan-btn"><i class="fa fa-search"></i> Scan IDs</button>
+                <span id="ui-svg-validation-badge" class="ui-svg-badge ui-svg-badge-ok">Ready</span>
+            </div>
+
+            <div id="ui-svg-preview-panel" class="ui-svg-preview-panel">
+                <div id="ui-svg-preview-host" class="ui-svg-preview-host"></div>
+                <div class="ui-svg-id-bar">
+                    <input type="text" id="ui-svg-id-search" placeholder="Filter IDs..." style="width: 130px; height: 22px; font-size: 11px;">
+                    <div id="ui-svg-id-chips" class="ui-svg-id-chips"></div>
+                </div>
+                <div id="ui-svg-quick-actions" class="ui-svg-quick-actions">
+                    <span>Selected: <strong id="ui-svg-selected-label"></strong></span>
+                    <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-quick-binding"><i class="fa fa-link"></i> + Binding</button>
+                    <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-quick-event"><i class="fa fa-hand-pointer-o"></i> + Event</button>
+                    <button type="button" class="red-ui-button red-ui-button-small" id="ui-svg-quick-tooltip"><i class="fa fa-comment-o"></i> + Tooltip</button>
+                </div>
+            </div>
+
+            <div id="ui-svg-source-editor" style="height: 240px; min-height: 200px; width: 100%; border: 1px solid var(--red-ui-primary-border-color, #ccc);"></div>
+        </div>
+
+        <!-- TAB 3: BINDINGS -->
+        <div id="ui-svg-tab-bindings" style="display:none;">
+            <p class="ui-svg-muted" style="margin: 0 0 8px;">Map incoming message fields to SVG elements by ID or CSS selector. Supports MQTT topic wildcards (<code>+</code>, <code>#</code>), dot/bracket paths, value maps, thresholds, linear scaling, and format templates (<code>&#123;&#123;value|fixed:1&#125;&#125; °C</code>).</p>
+            <div class="form-row node-input-bindings-container-row">
+                <ol id="node-input-bindings-container" style="min-height: 260px;"></ol>
+            </div>
+        </div>
+
+        <!-- TAB 4: EVENTS -->
+        <div id="ui-svg-tab-events" style="display:none;">
+            <p class="ui-svg-muted" style="margin: 0 0 8px;">Emit messages back into Node-RED when users click, double-click, long-press, right-click, or hover matching SVG elements. Output includes <code>msg.elementId</code>, <code>msg.selector</code>, and <code>msg.event</code> (with SVG &amp; screen coordinates).</p>
+            <div class="form-row node-input-events-container-row">
+                <ol id="node-input-events-container" style="min-height: 260px;"></ol>
+            </div>
+        </div>
+
+        <!-- TAB 5: TOOLTIPS -->
+        <div id="ui-svg-tab-tooltips" style="display:none;">
+            <div class="ui-svg-two-col">
+                <div class="form-row">
+                    <label for="node-input-tooltipTheme">Theme</label>
+                    <select id="node-input-tooltipTheme" style="width: 100%;">
+                        <option value="auto">Auto (match Dashboard)</option>
+                        <option value="dark">Dark</option>
+                        <option value="light">Light</option>
+                    </select>
+                </div>
+                <div class="form-row" style="display:flex; align-items:center;">
+                    <label style="width:auto; display:inline-flex; align-items:center; gap:6px;">
+                        <input type="checkbox" id="node-input-autoTitleTooltip" style="width:auto; margin:0;">
+                        Upgrade SVG <code>&lt;title&gt;</code> tags to floating tooltips
+                    </label>
+                </div>
+            </div>
+            <div class="form-row node-input-tooltips-container-row">
+                <ol id="node-input-tooltips-container" style="min-height: 240px;"></ol>
+            </div>
+        </div>
+
+        <!-- TAB 6: CSS -->
+        <div id="ui-svg-tab-css" style="display:none;">
+            <p class="ui-svg-muted" style="margin: 0 0 6px;">Styles entered here are automatically scoped to this widget instance.</p>
+            <div id="ui-svg-css-editor" style="height: 280px; width: 100%; border: 1px solid var(--red-ui-primary-border-color, #ccc);"></div>
+            <div class="ui-svg-cheatsheet">
+                <strong>Built-in animation classes:</strong><br>
+                <code>.ui-svg-anim-pulse</code>
+                <code>.ui-svg-anim-blink</code>
+                <code>.ui-svg-anim-spin</code>
+                <code>.ui-svg-anim-spin-reverse</code>
+                <code>.ui-svg-anim-flow</code>
+                <code>.ui-svg-anim-flow-reverse</code>
+                <code>.ui-svg-anim-glow</code>
+                <code>.ui-svg-anim-shake</code>
+            </div>
+        </div>
+    </div>
+</script>
