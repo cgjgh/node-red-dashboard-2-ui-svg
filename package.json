@@ -17,6 +17,10 @@
     "type": "git",
     "url": "https://github.com/cgjgh/node-red-dashboard-2-ui-svg.git"
   },
+  "bugs": {
+    "url": "https://github.com/cgjgh/node-red-dashboard-2-ui-svg/issues"
+  },
+  "homepage": "https://github.com/cgjgh/node-red-dashboard-2-ui-svg#readme",
   "license": "Apache-2.0",
   "exports": {
     "require": "./resources/ui-svg.umd.js"
