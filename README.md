@@ -1,8 +1,27 @@
 # @cgjgh/node-red-dashboard-2-ui-svg
 
+[![npm version](https://img.shields.io/npm/v/%40cgjgh%2Fnode-red-dashboard-2-ui-svg)](https://www.npmjs.com/package/@cgjgh/node-red-dashboard-2-ui-svg)
+[![CI](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/actions/workflows/ci.yml/badge.svg)](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Dashboard 2.0](https://img.shields.io/badge/FlowFuse-Dashboard%202.0-0ea5e9)](https://dashboard.flowfuse.com/)
+
 A general-purpose, two-way interactive **SVG & Floorplan** widget for [Node-RED Dashboard 2.0](https://dashboard.flowfuse.com/) (`@flowfuse/node-red-dashboard`).
 
 Drop in any SVG from **Inkscape**, **Figma**, **Draw.io**, or one of the bundled starter templates — bind element IDs or CSS selectors declaratively to incoming messages, pan & zoom smoothly on desktop or touch, display viewport-clamped hover tooltips, animate shapes with zero JavaScript, and send rich click, double-click, long-press, hover, and right-click events back into Node-RED.
+
+![ui-svg interactive smart home floorplan with live bindings and tooltip](https://raw.githubusercontent.com/cgjgh/node-red-dashboard-2-ui-svg/main/assets/preview-floorplan-dark.png)
+
+## Previews
+
+### Solar Energy Flow Template (Light Theme)
+
+Built-in *Solar Energy Flow* template hydrated via `SvgStateStore` with animated flow pipes, live kW values, and battery `fill-level`:
+
+![ui-svg solar energy flow diagram preview](https://raw.githubusercontent.com/cgjgh/node-red-dashboard-2-ui-svg/main/assets/preview-energy-light.png)
+
+### Node & Flow Overview
+
+![ui-svg Node-RED flow overview](https://raw.githubusercontent.com/cgjgh/node-red-dashboard-2-ui-svg/main/assets/node-flow.png)
 
 ## Key Features
 
