@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/compare/v0.1.1...v0.1.2) (2026-12-22)
+
+
+### Miscellaneous Chores
+
+* publish README previews to npm ([69acae3](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/commit/69acae357cb0398fbd51d96fff38ae947f40771e))
+
 ## [0.1.1](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/compare/v0.1.0...v0.1.1) (2026-12-22)
 
 
