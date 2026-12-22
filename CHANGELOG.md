@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/compare/v0.1.3...v0.1.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* align Node-RED palette color with FlowFuse Dashboard 2.0 conventions ([7cc875f](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/commit/7cc875f064a3a31f64f42ed2ad4f13bed28a61d1))
+
 ## [0.1.3](https://github.com/cgjgh/node-red-dashboard-2-ui-svg/compare/v0.1.2...v0.1.3) (2026-12-22)
 
 
